@@ -128,6 +128,15 @@ async def register_page(request: Request):
     )
 
 
+@app.get("/account", include_in_schema=False)
+async def account_page(request: Request):
+    return templates.TemplateResponse(
+        request,
+        "account.html",
+        {"title": "Account"},
+    )
+
+
 #### URL starts with /api are for developers testing and getting the JSON response and above all are to get the HTML UI responses.
 #### Below url can be shown in documentation and above with html can't because schema = false.
 
