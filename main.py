@@ -17,16 +17,13 @@ from sqlalchemy.orm import selectinload
 from sqlalchemy import select, func
 
 import models
-from database import get_db, engine, Base
+from database import get_db, engine
 from routers import users, posts
 from config import settings
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    # startup code
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
     yield
     # shutdown code
     await engine.dispose()

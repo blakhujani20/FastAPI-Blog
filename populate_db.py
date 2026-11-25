@@ -6,7 +6,7 @@ import httpx
 from sqlalchemy import delete, select, update
 
 import models
-from database import AsyncSessionLocal, Base, engine
+from database import AsyncSessionLocal, engine
 from image_utils import PROFILE_PICS_DIR
 from main import app
 
@@ -14,222 +14,257 @@ POPULATE_IMAGES_DIR = Path("populate_images")
 
 USERS = [
     {
-        "username": "CoreyMSchafer",
-        "email": "CoreyMSchafer@gmail.com",
-        "password": "TestPassword1!",
-        "image": "corey.png",
+        "username": "AaravCodes",
+        "email": "aarav@example.com",
+        "password": "DemoPassword1!",
+    },
+    {"username": "Bhavesh", "email": "bhavesh@gmail.com", "password": "Bhavesh2001"},
+    {
+        "username": "DevWithRohan",
+        "email": "rohan@example.com",
+        "password": "DemoPassword3!",
     },
     {
-        "username": "DefaultDude",
-        "email": "TestEmail2@test.com",
-        "password": "TestPassword2!",
-        # No image - uses default
+        "username": "AnanyaExplores",
+        "email": "ananya@example.com",
+        "password": "DemoPassword4!",
     },
     {
-        "username": "WillowTheCat",
-        "email": "TestEmail3@test.com",
-        "password": "TestPassword3!",
-        "image": "willow.png",
+        "username": "KabirBuilds",
+        "email": "kabir@example.com",
+        "password": "DemoPassword5!",
     },
     {
-        "username": "FarmDogs",
-        "email": "TestEmail4@test.com",
-        "password": "TestPassword4!",
-        "image": "farmdogs.png",
-    },
-    {
-        "username": "PoppyTheCoder",
-        "email": "TestEmail5@test.com",
-        "password": "TestPassword5!",
-        "image": "poppy.png",
-    },
-    {
-        "username": "GoodBoyBronx",
-        "email": "TestEmail6@test.com",
-        "password": "TestPassword6!",
-        "image": "bronx.png",
+        "username": "IshaLearns",
+        "email": "isha@example.com",
+        "password": "DemoPassword6!",
     },
 ]
 
 POSTS = [
     {
-        "title": "Why I Love FastAPI",
-        "content": "FastAPI has completely changed how I build APIs. The automatic documentation, type hints, and async support make development so much faster. Plus, the performance is incredible!",
+        "title": "Building My First Real Backend",
+        "content": "My first backend taught me that a working endpoint is only the beginning. "
+        "Validation, database design and clear error messages make an application much more "
+        "dependable.",
     },
     {
-        "title": "Corey Schafer Has the Best YouTube Tutorials!",
-        "content": "This was written by a viewer and definitely not by me... I mean him. Totally not written by him, but by me... a real viewer. Seriously, check out his channel for amazing Python content.",
+        "title": "A Weekend Without Notifications",
+        "content": "I turned off unnecessary notifications for two days. Reading, walking and finishing "
+        "a small side project felt surprisingly refreshing.",
     },
     {
-        "title": "Async/Await Finally Clicked",
-        "content": "I've been struggling with async programming for months, but FastAPI's approach finally made it click. Using 'async def' for endpoints and 'await' for database calls just makes sense.",
+        "title": "What Makes a Good Portfolio Project?",
+        "content": "A useful project solves a clear problem, documents its decisions and demonstrates "
+        "how it handles failures. A polished README can make a big difference.",
     },
     {
-        "title": "Schafer? I Barely Know Her!",
-        "content": "Is anyone actually reading these blog posts? Do they really need to say anything? I can keep going all day. At least AI can... Claude, keep going, please.",
+        "title": "Learning PostgreSQL Beyond SELECT",
+        "content": "Exploring constraints, transactions and indexes helped me understand why database "
+        "design matters as much as application code.",
     },
     {
-        "title": "Pydantic Validation is Magic",
-        "content": "The way Pydantic handles validation in FastAPI is incredible. Define your model with type hints, and boom - automatic validation, serialization, and documentation. No more writing validation code by hand!",
+        "title": "The Art of Asking Better Questions",
+        "content": "Before asking for help, I write down what I expected, what happened and what I "
+        "already tried. It often leads me to the answer.",
     },
     {
-        "title": "From Flask to FastAPI",
-        "content": "I made the switch from Flask to FastAPI last month. The learning curve was minimal, and the benefits are huge. Automatic OpenAPI docs, better performance, and native async support. No regrets!",
+        "title": "A Morning in the Old City",
+        "content": "The quiet streets, fresh tea and sandstone buildings made an early morning walk "
+        "worth the effort.",
     },
     {
-        "title": "Some of My Favorite Horror Movies",
-        "content": "I love horror movies and practical effects. One of my favorites is 'The Thing'. Hereditary is a great modern one, but most people have seen it. One modern one I really liked that not as many people have seen is 'The Night House'. It's a slow burn but really effective. More psychological than jump-scare based.",
+        "title": "Making APIs Predictable",
+        "content": "Consistent response formats and meaningful status codes make an API easier for other "
+        "developers to integrate.",
     },
     {
-        "title": "Type Hints Changed My Life",
-        "content": "I used to think type hints were just extra typing (pun intended). But after using FastAPI, I see how they enable incredible tooling - better autocomplete, automatic validation, and self-documenting code.",
+        "title": "My First Computer Vision Experiment",
+        "content": "Lighting and camera angles changed my model predictions more than I expected. "
+        "Collecting varied examples was an important lesson.",
     },
     {
-        "title": "The Power of Dependency Injection",
-        "content": "FastAPI's dependency injection system is so elegant. Need a database session? Just add it as a parameter. Need the current user? Same thing. It makes the code so clean and testable.",
+        "title": "Books That Make You Think",
+        "content": "I enjoy books that challenge everyday assumptions. A few pages of thoughtful reading "
+        "can inspire an entire evening of reflection.",
     },
     {
-        "title": "SQLAlchemy 2.0 Is Worth the Upgrade",
-        "content": "If you're still using SQLAlchemy 1.x patterns, it's time to upgrade. The new 2.0 style with select() and mapped_column() is much more explicit and works beautifully with async.",
+        "title": "Why Database Migrations Matter",
+        "content": "Keeping schema changes in versioned migration files makes it easier for a team to "
+        "reproduce the same database structure.",
     },
     {
-        "title": "Hot Take: Python > JavaScript for APIs",
-        "content": "Yes, I said it. For backend APIs, Python with FastAPI beats Node.js. Fight me in the comments. (Just kidding, this blog doesn't have comments... yet.)",
+        "title": "Small Habits for Better Focus",
+        "content": "I pick one task, put my phone away and work for twenty-five minutes. Starting small "
+        "helps me avoid getting overwhelmed.",
     },
     {
-        "title": "Understanding HTTP Status Codes",
-        "content": "200 OK, 201 Created, 400 Bad Request, 404 Not Found, 500 Internal Server Error. Learn these codes - they're how your API communicates with the world. FastAPI makes it easy to return the right ones.",
+        "title": "Designing a Secure Login Flow",
+        "content": "Password hashing, token expiration and careful error messages are essential parts of "
+        "a trustworthy authentication system.",
     },
     {
-        "title": "Some of My Favorite Video Games",
-        "content": "The one I probably play the most, but not my favorite, is League of Legends... It's a love/hate relationship. If you play, you get it. My favorites are all single-player RPGs. The Elder Scrolls series (Especially Morrowind and Skyrim) were awesome. The Baldur's Gate series took up a lot of my time as a kid, and more recently, the 3rd one was great. Speaking of Baldur's Gate, I love that old isometric style of RPG, so I looked for more modern equivalents and found Pillars of Eternity, which was fantastic. Also both Pathfinder: Kingmaker and Wrath of the Righteous were a lot of fun as well.",
+        "title": "A Simple Guide to Git Branches",
+        "content": "I create a separate branch for each feature so experiments do not interfere with "
+        "stable code. Small commits make reviews easier.",
     },
     {
-        "title": "JWT Authentication Demystified",
-        "content": "JSON Web Tokens seemed scary at first, but they're actually pretty simple. Encode some user data, sign it with a secret, and use it to verify requests. FastAPI + PyJWT makes it straightforward.",
+        "title": "Exploring Local Food",
+        "content": "Trying a new street food stall is one of my favorite weekend activities. The best "
+        "discoveries often happen away from the main roads.",
     },
     {
-        "title": "Tips for API Design",
-        "content": "Use nouns for resources (/users, /posts), HTTP verbs for actions (GET, POST, PUT, DELETE), and return consistent responses. FastAPI's response_model helps enforce this consistency.",
+        "title": "What I Learned From a Failed Deployment",
+        "content": "A missing environment variable stopped my application from starting. I now maintain "
+        "a deployment checklist and validate configuration early.",
     },
     {
-        "title": "Path Parameters vs Query Parameters",
-        "content": "Use path parameters for required resource identifiers (/users/123) and query parameters for optional filters (/posts?author=corey&limit=10). FastAPI handles both beautifully with automatic validation.",
+        "title": "Making Data Visualizations Clear",
+        "content": "A chart should answer a question. Clear labels and sensible scales are often more "
+        "useful than elaborate styling.",
     },
     {
-        "title": "Error Handling Done Right",
-        "content": "Don't just return 500 for everything! Use HTTPException to return meaningful status codes and messages. Your API consumers will thank you when debugging issues.",
+        "title": "Understanding Async Programming",
+        "content": "Async programming helps a server work on other requests while waiting for input or "
+        "output. It does not automatically make CPU-heavy tasks faster.",
     },
     {
-        "title": "Why I Switched to UV",
-        "content": "UV is blazingly fast for Python package management. Install packages in milliseconds instead of minutes. If you haven't tried it yet, you're missing out!",
+        "title": "The Joy of Building Something Useful",
+        "content": "A small tool that saves someone ten minutes every day can be more rewarding than a "
+        "complicated project nobody uses.",
     },
     {
-        "title": "What About Favorite Books?",
-        "content": "I don't read a lot of fiction. The last fiction book I read was 'The Martian' by Andy Weir, which I really enjoyed. But most of my reading is non-fiction. Some of my favorites are 'Meditations' by Marcus Aurelius, 'Conscious' by Annaka Harris, 'How to Die' by Seneca, and 'The Last Lecture' by Randy Pausch. The latest fiction book I'm reading through (and have been for a while) is 'House of Leaves' by Mark Z. Danielewski. It's... different, but awesome.",
+        "title": "Writing Tests Before Refactoring",
+        "content": "Tests give me confidence to improve code without accidentally breaking existing "
+        "behavior. I start with the most important user journeys.",
     },
     {
-        "title": "Testing FastAPI Applications",
-        "content": "FastAPI's TestClient makes testing a breeze. Write tests for your endpoints, mock dependencies, and catch bugs before they hit production. Your future self will thank you.",
+        "title": "A Better Way to Organize Projects",
+        "content": "I separate configuration, database models, routes and business logic so each file "
+        "has a clear responsibility.",
     },
     {
-        "title": "Environment Variables and Security",
-        "content": "Never hardcode secrets! Use environment variables and pydantic-settings to keep your API keys, database URLs, and JWT secrets safe. It's Security 101.",
+        "title": "Photography and Perspective",
+        "content": "The same street can look completely different depending on the time of day. "
+        "Photography has taught me to notice small details.",
     },
     {
-        "title": "CORS: The Bane of Frontend Devs",
-        "content": "Getting CORS errors? FastAPI's CORSMiddleware is your friend. Just remember: be specific about allowed origins in production. Don't use '*' unless you really mean it.",
+        "title": "Getting Started With Docker",
+        "content": "Containers help me reproduce an application environment across machines. I am "
+        "learning to keep images small and configuration external.",
     },
     {
-        "title": "Async Database Queries",
-        "content": "Blocking database calls in async code? That's a performance killer. Use async drivers like psycopg (for PostgreSQL) or aiosqlite to keep your event loop happy.",
+        "title": "Understanding Database Indexes",
+        "content": "Indexes can speed up searches, but they also consume storage and add work to writes. "
+        "I try to choose them based on real queries.",
     },
     {
-        "title": "The Beauty of Response Models",
-        "content": "Response models aren't just for documentation - they filter out sensitive fields automatically. Define what goes out, and Pydantic handles the rest.",
+        "title": "Learning From Code Reviews",
+        "content": "A thoughtful review is an opportunity to learn. Explaining why a change matters is "
+        "more helpful than simply pointing out a mistake.",
     },
     {
-        "title": "Let's Talk Board Games",
-        "content": "I love Settlers of Catan. It's a classic for a reason. I'm actually going to make a sword in my woodshop soon that will be my friend group's trophy for the annual Catan champion that we're going to call 'The Katana of Catan'. One thing I've always wanted to do, but never have, is play an in-person Dungeons & Dragons campaign. I've played so many D&D inspired video games, but never the real deal. Hopefully someday...",
+        "title": "My Favorite Productivity Tool",
+        "content": "A plain text notebook works surprisingly well for tracking ideas, tasks and lessons "
+        "from debugging sessions.",
     },
     {
-        "title": "API Versioning Strategies",
-        "content": "APIs evolve. Version them from day one! Whether you use URL prefixes (/v1/users) or headers, plan for change. Breaking changes without versioning breaks trust.",
+        "title": "Making Error Messages Helpful",
+        "content": "A useful error message tells the user what went wrong and, when possible, how to fix "
+        "it without exposing sensitive information.",
     },
     {
-        "title": "Background Tasks in FastAPI",
-        "content": "Don't make users wait for emails to send or files to process. FastAPI's BackgroundTasks lets you return immediately while work continues in the background.",
+        "title": "The Importance of Accessible Design",
+        "content": "Readable text, keyboard navigation and clear labels help more people use an "
+        "application comfortably.",
     },
     {
-        "title": "Rate Limiting Your API",
-        "content": "Protect your API from abuse with rate limiting. Too many requests? Return 429 Too Many Requests. Your server (and your wallet) will thank you.",
+        "title": "Exploring Machine Learning Metrics",
+        "content": "Accuracy alone can hide important problems. Precision, recall and a confusion matrix "
+        "often provide a more complete picture.",
     },
     {
-        "title": "Documentation That Writes Itself",
-        "content": "Add docstrings to your endpoints and they appear in Swagger UI. Add examples to your Pydantic models and they show up too. Documentation has never been this easy.",
+        "title": "A Rainy Day Side Project",
+        "content": "I spent an afternoon building a tiny expense tracker. Keeping the scope small made "
+        "it possible to finish the first version.",
     },
     {
-        "title": "WebSockets with FastAPI",
-        "content": "REST isn't the only game in town. FastAPI supports WebSockets for real-time communication. Chat apps, live updates, notifications - all possible!",
+        "title": "Protecting Application Secrets",
+        "content": "Database credentials and signing keys belong outside source control. I keep a sample "
+        "configuration file without real secrets.",
     },
     {
-        "title": "Favorite Hobbies, You Ask?",
-        "content": "Woodworking, hands down. I love making things with wood, but I wish I had more time for it. There's something special about making something with your own hands, with materials that are local. A lot of the stuff I've built came from trees that fell on my family's property. My stuff might not always be as good as something you buy in a store, but there's a story and a connection there that makes it better than anything I could buy elsewhere.",
+        "title": "Why Pagination Improves User Experience",
+        "content": "Loading a manageable number of posts at a time keeps pages responsive and makes "
+        "browsing more comfortable.",
     },
     {
-        "title": "Custom Validators in Pydantic",
-        "content": "Need validation beyond type checking? Pydantic's field_validator and model_validator decorators let you add custom logic. Validate emails, check password strength, whatever you need.",
+        "title": "Learning to Read Tracebacks",
+        "content": "I start with the final error message, then trace backward to my own code. This makes "
+        "long stack traces less intimidating.",
     },
     {
-        "title": "The ORM vs Raw SQL Debate",
-        "content": "ORMs like SQLAlchemy add abstraction but can hide performance issues. Know when to use the ORM and when to drop to raw SQL. Both have their place.",
+        "title": "A Walk Through the Desert",
+        "content": "The changing colors of the sand near sunset were remarkable. It was a welcome break "
+        "from screens and deadlines.",
     },
     {
-        "title": "Debugging Async Code",
-        "content": "Async bugs can be tricky. Use logging liberally, understand the event loop, and don't mix sync and async without care. asyncio.run() is your entry point.",
+        "title": "Building Better Forms",
+        "content": "Good forms explain what is required, preserve input after validation errors and "
+        "provide clear feedback when submitted.",
     },
     {
-        "title": "Containerizing FastAPI Apps",
-        "content": "Docker + FastAPI = deployment bliss. Create a Dockerfile, build your image, and deploy anywhere. Consistency across environments is priceless.",
+        "title": "Understanding API Authentication",
+        "content": "Authentication establishes who a user is, while authorization determines what that "
+        "user is allowed to do.",
     },
     {
-        "title": "Health Check Endpoints",
-        "content": "Add a /health endpoint to your API. Load balancers and orchestrators need to know if your service is alive. Return 200 if healthy, details if not. I didn't do this in this tutorial, but there's only so much time in a video!",
+        "title": "Why Documentation Is Worth the Effort",
+        "content": "Writing setup instructions while a project is fresh saves time later. It also helps "
+        "new contributors get started independently.",
     },
     {
-        "title": "Hmm... What Else?",
-        "content": "I'm running out of ideas for these blog posts. Maybe I should just write about how great FastAPI is... Oh wait, I've already done that multiple times. Well, if you're still reading, thanks for sticking with it! You're awesome.",
+        "title": "The First Step Into Open Source",
+        "content": "Reading issues and improving documentation can be a comfortable way to start "
+        "contributing before tackling larger changes.",
     },
     {
-        "title": "Pagination: Don't Return Everything",
-        "content": "Returning 10,000 records in one response? Please don't. Implement pagination with limit and offset (or better, cursor-based). Your database and clients will be happier.",
+        "title": "Balancing Learning and Building",
+        "content": "I alternate between studying concepts and applying them in small projects. Practice "
+        "reveals gaps that tutorials alone cannot expose.",
     },
     {
-        "title": "OpenAPI Schema Customization",
-        "content": "FastAPI's auto-generated OpenAPI schema is great, but sometimes you need to customize. Add examples, descriptions, and tags to make your docs shine.",
+        "title": "Making Database Transactions Reliable",
+        "content": "Related database operations should succeed or fail together. Transactions help "
+        "prevent partially completed changes.",
     },
     {
-        "title": "Security Headers Matter",
-        "content": "Add security headers to your responses: X-Content-Type-Options, X-Frame-Options, Content-Security-Policy. Small effort, big security improvement.",
+        "title": "A Playlist for Deep Work",
+        "content": "Instrumental music helps me concentrate when writing code. For difficult debugging "
+        "sessions, I usually prefer silence.",
     },
     {
-        "title": "Caching Strategies",
-        "content": "Not every request needs to hit the database. Use caching with Redis or even in-memory for frequently accessed data. Your response times will plummet (in a good way).",
+        "title": "What Makes a Good Developer?",
+        "content": "Curiosity, patience and clear communication matter alongside technical knowledge. "
+        "Learning to explain decisions is a valuable skill.",
     },
     {
-        "title": "GraphQL vs REST",
-        "content": "GraphQL is trendy, but REST is battle-tested. Choose based on your needs, not hype. FastAPI excels at REST, but Strawberry brings GraphQL if you need it.",
+        "title": "Planning My Next Side Project",
+        "content": "I want to build a small application with a real audience, collect feedback and "
+        "improve it through several iterations.",
     },
     {
-        "title": "Movie Quotes!",
-        "content": "'You wanna know how I did it? This is how I did it, Anton. I never saved anything for the swim back.' - 'Gattaca'. One of my favorite movies of all time. As silly as it sounds, that movie is actually one of the main reasons I decided to pursue an internship at NASA back in college. After that internship, I found I had a craving to learn and do more. It pushed me to take programming more seriously, which eventually led me to where I am today... Which is writing a blog post about FastAPI that's just meant to fill space. TLDR: I watched Gattaca and now I'm writing sample blog posts at 3am on a Saturday for this FastAPI tutorial. And you can too!",
+        "title": "Lessons From a Month of Coding",
+        "content": "Progress became easier when I stopped measuring success by hours spent and started "
+        "tracking features completed and concepts understood.",
     },
 ]
 
-# The 44th post - always the oldest (easter egg for pagination tutorial)
+# Oldest post for pagination testing
 POST_44 = {
-    "title": "Fun Fact: My High School Football Number Was #44",
-    "content": "If you've paginated all the way to this post, the 44th one... you get to learn this fun fact: that my high school football number was #44. Other notable absolute legends who wore number #44 include: Jerry West (NBA - Also fellow WV Native), Hank Aaron (MLB), and Floyd Little (NFL).",
+    "title": "Every Project Starts Somewhere",
+    "content": "You reached the oldest post in this demo blog! This is where the journey began, with "
+    "a simple idea and a commitment to keep learning.",
 }
 
 
@@ -283,10 +318,6 @@ async def update_post_dates() -> None:
 
 
 async def populate() -> None:
-    # ASGITransport does not run FastAPI's lifespan handler.
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-
     transport = httpx.ASGITransport(app=app)
 
     async with httpx.AsyncClient(
@@ -383,8 +414,8 @@ async def populate() -> None:
     print("\nDone!")
     print(f"  {len(USERS)} users")
     print(f"  {len(POSTS) + 1} posts")
-    print("  Profile pictures saved locally")
+    print("  Default profile pictures used unless custom images are configured")
 
 
 if __name__ == "__main__":
-    asyncio.run(populate())
+    asyncio.run(populate(), loop_factory=asyncio.SelectorEventLoop)
