@@ -1,0 +1,17 @@
+.gcloudignore
+.git/
+.gitignore
+#!include:.gitignore
+
+.env
+.env.*
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+tests/
+.vscode/
+media/
+populate images/
+check_s3.py
+populate_db.py
