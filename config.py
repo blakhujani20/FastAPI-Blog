@@ -34,5 +34,10 @@ class Settings(BaseSettings):
 
     frontend_url: str = "http://localhost:8000"
 
+    # blog generation Ai setting configuration
+    google_api_key: SecretStr | None = None
+    tavily_api_key: SecretStr | None = None
+    gemini_model: str = "gemini-3.5-flash-lite"
+
 
 settings = Settings()  # loaded from .env file
