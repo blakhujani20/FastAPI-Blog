@@ -3,7 +3,12 @@ from langchain.messages import ToolMessage
 
 from ai.services import get_llm, get_search_tool
 from ai.schemas import BlogOutput, ResearchOutput
-from ai.prompts import writer_prompt, research_prompt, research_summary_prompt
+from ai.prompts import (
+    writer_prompt,
+    research_prompt,
+    research_summary_prompt,
+    editor_prompt,
+)
 from ai.state import BlogState
 
 
@@ -96,4 +101,19 @@ async def research_node(state: BlogState) -> dict[str, str | list[str]]:
     return {
         "research": summary.research,
         "sources": sorted(sources),
+    }
+
+
+async def editor_node(state: BlogState) -> dict[str, str]:
+    llm = get_llm()
+
+    structured_llm = llm.with_structured_output(BlogOutput)
+
+    chain = editor_prompt | structured_llm
+
+    response = await chain.ainvoke(state)
+
+    return {
+        "draft_title": response.title,
+        "draft_content": response.content,
     }

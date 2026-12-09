@@ -1,7 +1,18 @@
+from typing import Literal
 from langgraph.graph import StateGraph, START, END
 
 from ai.state import BlogState
-from ai.nodes import writer_node, research_node
+from ai.nodes import writer_node, research_node, editor_node
+
+
+def route_after_writer(
+    state: BlogState,
+) -> Literal["editor", "accept"]:
+
+    if state.get("editor_feedback", "").strip():
+        return "editor"
+
+    return "accept"
 
 
 def build_blog_graph():
@@ -9,9 +20,20 @@ def build_blog_graph():
 
     builder.add_node("research", research_node)
     builder.add_node("writer", writer_node)
+    builder.add_node("editor", editor_node)
 
     builder.add_edge(START, "research")
     builder.add_edge("research", "writer")
-    builder.add_edge("writer", END)
+
+    builder.add_conditional_edges(
+        "writer",
+        route_after_writer,
+        {
+            "editor": "editor",
+            "accept": END,
+        },
+    )
+
+    builder.add_edge("editor", END)
 
     return builder.compile()

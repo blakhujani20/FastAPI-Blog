@@ -16,6 +16,5 @@ class BlogState(TypedDict):
     draft_title: NotRequired[str]
     draft_content: NotRequired[str]
 
-    # Editor Node output
-    final_title: NotRequired[str]
-    final_content: NotRequired[str]
+    # User editing instructions
+    editor_feedback: NotRequired[str]
