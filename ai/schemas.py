@@ -28,3 +28,15 @@ class ResearchReview(BaseModel):
             raise ValueError("Feedback is required for revision")
 
         return self
+
+
+class DraftReview(BaseModel):
+    decision: Literal["accept", "revise", "cancel"]
+    feedback: str = Field(default="", max_length=1000)
+
+    @model_validator(mode="after")
+    def validate_feedback(self):
+        if self.decision == "revise" and not self.feedback.strip():
+            raise ValueError("Editing feedback is required")
+
+        return self

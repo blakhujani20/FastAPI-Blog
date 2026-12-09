@@ -23,3 +23,7 @@ class BlogState(TypedDict):
     research_decision: NotRequired[Literal["approve", "revise", "cancel"]]
     research_feedback: NotRequired[str]
     research_revision_count: NotRequired[int]
+
+    # Draft review
+    draft_decision: NotRequired[Literal["accept", "revise", "cancel"]]
+    draft_revision_count: NotRequired[int]

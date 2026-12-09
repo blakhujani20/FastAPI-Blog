@@ -3,7 +3,7 @@ from langchain.messages import ToolMessage
 from langgraph.types import interrupt
 
 from ai.services import get_llm, get_search_tool
-from ai.schemas import BlogOutput, ResearchOutput, ResearchReview
+from ai.schemas import BlogOutput, ResearchOutput, ResearchReview, DraftReview
 from ai.prompts import (
     writer_prompt,
     research_prompt,
@@ -11,6 +11,9 @@ from ai.prompts import (
     editor_prompt,
 )
 from ai.state import BlogState
+
+MAX_RESEARCH_REVISIONS = 2
+MAX_DRAFT_REVISIONS = 2
 
 
 async def writer_node(state: BlogState) -> dict[str, str]:
@@ -128,9 +131,6 @@ async def editor_node(state: BlogState) -> dict[str, str]:
     }
 
 
-MAX_RESEARCH_REVISIONS = 2
-
-
 def research_review_node(state: BlogState):
     revision_count = state.get("research_revision_count", 0)
 
@@ -156,4 +156,33 @@ def research_review_node(state: BlogState):
 
     return {
         "research_decision": review.decision,
+    }
+
+
+def draft_review_node(state: BlogState):
+    revision_count = state.get("draft_revision_count", 0)
+
+    review = interrupt(
+        {
+            "stage": "draft_review",
+            "draft_title": state["draft_title"],
+            "draft_content": state["draft_content"],
+            "remaining_revisions": (MAX_DRAFT_REVISIONS - revision_count),
+        },
+        response_schema=DraftReview,
+    )
+
+    if review.decision == "revise":
+        if revision_count >= MAX_DRAFT_REVISIONS:
+            raise ValueError("Draft revision limit reached")
+
+        return {
+            "draft_decision": "revise",
+            "editor_feedback": review.feedback.strip(),
+            "draft_revision_count": revision_count + 1,
+        }
+
+    return {
+        "draft_decision": review.decision,
+        "editor_feedback": "",
     }

@@ -3,17 +3,20 @@ from langgraph.graph import StateGraph, START, END
 from langgraph.checkpoint.memory import InMemorySaver
 
 from ai.state import BlogState
-from ai.nodes import writer_node, research_node, editor_node, research_review_node
+from ai.nodes import (
+    writer_node,
+    research_node,
+    editor_node,
+    research_review_node,
+    draft_review_node,
+)
 
 
-def route_after_writer(
+def route_after_draft_review(
     state: BlogState,
-) -> Literal["editor", "accept"]:
+) -> Literal["accept", "revise", "cancel"]:
 
-    if state.get("editor_feedback", "").strip():
-        return "editor"
-
-    return "accept"
+    return state["draft_decision"]
 
 
 def route_after_research_review(
@@ -29,6 +32,7 @@ def build_blog_graph():
     builder.add_node("research", research_node)
     builder.add_node("research_review", research_review_node)
     builder.add_node("writer", writer_node)
+    builder.add_node("draft_review", draft_review_node)
     builder.add_node("editor", editor_node)
 
     builder.add_edge(START, "research")
@@ -44,16 +48,19 @@ def build_blog_graph():
         },
     )
 
+    builder.add_edge("writer", "draft_review")
+
     builder.add_conditional_edges(
-        "writer",
-        route_after_writer,
+        "draft_review",
+        route_after_draft_review,
         {
-            "editor": "editor",
             "accept": END,
+            "revise": "editor",
+            "cancel": END,
         },
     )
 
-    builder.add_edge("editor", END)
+    builder.add_edge("editor", "draft_review")
 
     checkpointer = InMemorySaver()
 
