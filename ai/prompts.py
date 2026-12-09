@@ -64,7 +64,21 @@ research_prompt = ChatPromptTemplate.from_messages(
         Target audience: {audience}
         """,
         ),
-        ("human", "Research the following blog topic: {topic}"),
+        (
+            "human",
+            """
+        Topic: {topic}
+
+        Previous research:
+        {previous_research}
+
+        User feedback:
+        {research_feedback}
+
+        Research the given topic using the web search tool.
+        If feedback is provided, refine the research accordingly.
+        """,
+        ),
     ]
 )
 
@@ -95,6 +109,9 @@ research_summary_prompt = ChatPromptTemplate.from_messages(
 
         Collected research:
         {research_data}
+
+        User feedback:
+        {research_feedback}
         """,
         ),
     ]

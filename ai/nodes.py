@@ -1,8 +1,9 @@
 import json
 from langchain.messages import ToolMessage
+from langgraph.types import interrupt
 
 from ai.services import get_llm, get_search_tool
-from ai.schemas import BlogOutput, ResearchOutput
+from ai.schemas import BlogOutput, ResearchOutput, ResearchReview
 from ai.prompts import (
     writer_prompt,
     research_prompt,
@@ -33,7 +34,14 @@ async def research_node(state: BlogState) -> dict[str, str | list[str]]:
 
     llm_with_tools = llm.bind_tools([search])
 
-    messages = research_prompt.invoke(state).to_messages()
+    messages = research_prompt.invoke(
+        {
+            "topic": state["topic"],
+            "audience": state["audience"],
+            "previous_research": state.get("research", "None"),
+            "research_feedback": state.get("research_feedback", "None"),
+        }
+    ).to_messages()
 
     max_searches = 2
     search_count = 0
@@ -95,6 +103,7 @@ async def research_node(state: BlogState) -> dict[str, str | list[str]]:
             "topic": state["topic"],
             "audience": state["audience"],
             "research_data": json.dumps(research_data),
+            "research_feedback": state.get("research_feedback", "None"),
         }
     )
 
@@ -116,4 +125,35 @@ async def editor_node(state: BlogState) -> dict[str, str]:
     return {
         "draft_title": response.title,
         "draft_content": response.content,
+    }
+
+
+MAX_RESEARCH_REVISIONS = 2
+
+
+def research_review_node(state: BlogState):
+    revision_count = state.get("research_revision_count", 0)
+
+    review = interrupt(
+        {
+            "stage": "research_review",
+            "research": state["research"],
+            "sources": state["sources"],
+            "remaining_revisions": (MAX_RESEARCH_REVISIONS - revision_count),
+        },
+        response_schema=ResearchReview,
+    )
+
+    if review.decision == "revise":
+        if revision_count >= MAX_RESEARCH_REVISIONS:
+            raise ValueError("Research revision limit reached")
+
+        return {
+            "research_decision": "revise",
+            "research_feedback": review.feedback.strip(),
+            "research_revision_count": revision_count + 1,
+        }
+
+    return {
+        "research_decision": review.decision,
     }

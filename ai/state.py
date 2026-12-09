@@ -1,4 +1,4 @@
-from typing import TypedDict, NotRequired
+from typing import TypedDict, NotRequired, Literal
 
 
 class BlogState(TypedDict):
@@ -18,3 +18,8 @@ class BlogState(TypedDict):
 
     # User editing instructions
     editor_feedback: NotRequired[str]
+
+    # Research review
+    research_decision: NotRequired[Literal["approve", "revise", "cancel"]]
+    research_feedback: NotRequired[str]
+    research_revision_count: NotRequired[int]
