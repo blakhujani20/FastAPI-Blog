@@ -59,3 +59,36 @@ export function setToken(token) {
 export function clearUserCache() {
   currentUser = null;
 }
+
+export async function authFetch(url, options = {}) {
+  const parsedUrl = new URL(url, window.location.origin);
+  if (
+    parsedUrl.origin !== window.location.origin ||
+    !(parsedUrl.pathname === "/api" || parsedUrl.pathname.startsWith("/api/"))
+  ) {
+    throw new Error("authFetch only supports same-origin /api requests");
+  }
+
+  const token = getToken();
+  if (!token) {
+    window.location.href = "/login";
+    return null;
+  }
+
+  const headers = new Headers(options.headers || {});
+  headers.set("Authorization", `Bearer ${token}`);
+
+  const response = await fetch(`${parsedUrl.pathname}${parsedUrl.search}`, {
+    ...options,
+    headers,
+  });
+
+  if (response.status === 401) {
+    localStorage.removeItem("access_token");
+    clearUserCache();
+    window.location.href = "/login";
+    return null;
+  }
+
+  return response;
+}
