@@ -22,7 +22,7 @@ from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 
 import models
 from database import get_db, engine
-from routers import users, posts
+from routers import users, posts, ai
 from config import settings
 from ai.workflow import build_blog_graph
 
@@ -73,6 +73,7 @@ templates = Jinja2Templates(directory="templates")
 
 app.include_router(users.router, prefix="/api/users", tags=["users"])
 app.include_router(posts.router, prefix="/api/posts", tags=["posts"])
+app.include_router(ai.router, prefix="/api/ai", tags=["ai"])
 
 
 ## Security Headers Middleware
