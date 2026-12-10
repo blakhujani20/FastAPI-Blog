@@ -1,6 +1,6 @@
 from typing import Literal
 from langgraph.graph import StateGraph, START, END
-from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.checkpoint.base import BaseCheckpointSaver
 
 from ai.state import BlogState
 from ai.nodes import (
@@ -26,7 +26,7 @@ def route_after_research_review(
     return state["research_decision"]
 
 
-def build_blog_graph():
+def build_blog_graph(checkpointer: BaseCheckpointSaver):
     builder = StateGraph(BlogState)
 
     builder.add_node("research", research_node)
@@ -61,7 +61,5 @@ def build_blog_graph():
     )
 
     builder.add_edge("editor", "draft_review")
-
-    checkpointer = InMemorySaver()
 
     return builder.compile(checkpointer=checkpointer)

@@ -39,5 +39,8 @@ class Settings(BaseSettings):
     tavily_api_key: SecretStr | None = None
     gemini_model: str = "gemini-3.5-flash-lite"
 
+    # LangGraph checkpoint configuration
+    checkpoint_database_url: SecretStr | None = None
+
 
 settings = Settings()  # loaded from .env file
