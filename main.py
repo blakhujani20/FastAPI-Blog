@@ -16,17 +16,53 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlalchemy import select, func, text
 
+from psycopg_pool import AsyncConnectionPool
+from psycopg.rows import dict_row
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+
 import models
 from database import get_db, engine
 from routers import users, posts
 from config import settings
+from ai.workflow import build_blog_graph
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI):
-    yield
-    # shutdown code
-    await engine.dispose()
+async def lifespan(app: FastAPI):
+    app.state.blog_graph = None
+
+    try:
+        if (
+            settings.checkpoint_database_url
+            and settings.google_api_key
+            and settings.tavily_api_key
+        ):
+            async with AsyncConnectionPool(
+                conninfo=(settings.checkpoint_database_url.get_secret_value()),
+                min_size=1,
+                max_size=5,
+                open=False,
+                kwargs={
+                    "autocommit": True,
+                    "prepare_threshold": 0,
+                    "row_factory": dict_row,
+                },
+            ) as pool:
+
+                await pool.wait(timeout=10)
+
+                checkpointer = AsyncPostgresSaver(pool)
+
+                app.state.blog_graph = build_blog_graph(checkpointer)
+
+                yield
+
+        else:
+            yield
+
+    finally:
+        app.state.blog_graph = None
+        await engine.dispose()
 
 
 app = FastAPI(lifespan=lifespan)
