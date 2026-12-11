@@ -33,9 +33,34 @@
         <!-- Manual Writing Pane -->
         <div id="manualComposerPane">
           <form id="createPostForm">
+            <div id="manualDraftNotice"
+                 class="alert alert-info d-none"
+                 role="status">
+              <div class="d-flex align-items-center justify-content-between gap-2">
+                <span>This post is linked to the accepted AI draft. Review and edit it before publishing.</span>
+                <button type="button"
+                        class="btn btn-sm btn-outline-danger flex-shrink-0"
+                        id="manualDiscardDraftBtn">Discard Draft</button>
+              </div>
+            </div>
             <div id="createPostError"
                  class="alert alert-danger d-none"
                  role="alert"></div>
+            <div id="manualActiveAiWarning"
+                 class="alert alert-warning d-none"
+                 role="alert">
+              <div class="mb-2">
+                This manual post is separate from your active AI session. To publish it, confirm that you want to discard the local AI session and its draft or feedback when the post is published.
+              </div>
+              <div class="d-flex flex-wrap gap-2">
+                <button type="button"
+                        class="btn btn-sm btn-warning"
+                        id="manualConfirmPublishBtn">Publish and Discard AI Session</button>
+                <button type="button"
+                        class="btn btn-sm btn-outline-secondary"
+                        id="manualCancelPublishWarningBtn">Keep Editing</button>
+              </div>
+            </div>
             <div class="mb-3">
               <label for="title" class="form-label">Title</label>
               <input type="text"
@@ -88,6 +113,9 @@
               <button type="button"
                       class="btn btn-sm btn-outline-secondary"
                       id="aiRefreshStatusBtn">Refresh Status</button>
+              <button type="button"
+                      class="btn btn-sm btn-outline-danger d-none"
+                      id="aiDiscardInaccessibleSessionBtn">Discard Local AI Session</button>
             </div>
           </div>
 
@@ -204,25 +232,60 @@
             </div>
           </div>
 
-          <!-- Step 3: Basic Read-Only Draft Preview View (Milestone 2) -->
-          <div id="aiDraftPreviewView" class="d-none">
+          <!-- Step 3: Draft Review View -->
+          <div id="aiDraftReviewView" class="d-none">
             <div class="d-flex align-items-center justify-content-between mb-2">
-              <h6 class="mb-0">Draft Preview</h6>
+              <h6 class="mb-0">Draft Review</h6>
               <span class="badge text-bg-secondary" id="aiDraftRevisionsBadge"></span>
             </div>
 
             <div class="mb-3">
               <div class="text-body-secondary small mb-1">Title</div>
-              <h5 id="aiDraftPreviewTitle" class="mb-0"></h5>
+              <h5 id="aiDraftTitle" class="mb-0"></h5>
             </div>
 
             <div class="mb-3">
               <div class="text-body-secondary small mb-1">Content</div>
-              <div id="aiDraftPreviewContent" class="ai-prose-box p-3"></div>
+              <div id="aiDraftContent" class="ai-prose-box p-3"></div>
             </div>
 
-            <div class="alert alert-info mb-0" role="note">
-              Draft generated. Draft editing, revision, acceptance, and publishing handoff will be added in Milestone 3.
+            <div class="mb-2">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <label for="aiDraftFeedback" class="form-label mb-0">Editing Feedback</label>
+                <small class="text-body-secondary" id="aiDraftFeedbackCount">0 / 1000</small>
+              </div>
+              <textarea class="form-control"
+                        id="aiDraftFeedback"
+                        rows="3"
+                        maxlength="1000"
+                        placeholder="Describe what to change when clicking Revise Draft (not sent on accept or cancel)."></textarea>
+              <div class="form-text" id="aiDraftRevisionNote"></div>
+            </div>
+          </div>
+
+          <!-- Step 3b: Accepted Draft Handoff Status View -->
+          <div id="aiAcceptedView" class="d-none">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+              <h6 class="mb-0">Accepted Draft</h6>
+              <span class="badge text-bg-success">Accepted</span>
+            </div>
+
+            <div id="aiAcceptedConflictNote" class="alert alert-warning d-none" role="alert">
+              Write Manually currently contains unsaved content. Loading this accepted draft will replace your manual title and content.
+            </div>
+
+            <div id="aiAcceptedSyncedNote" class="alert alert-info d-none" role="status">
+              This accepted draft is loaded in Write Manually. Return to the editor to continue modifying and publishing it.
+            </div>
+
+            <div class="mb-3">
+              <div class="text-body-secondary small mb-1">Accepted Title</div>
+              <h5 id="aiAcceptedTitle" class="mb-0"></h5>
+            </div>
+
+            <div class="mb-2">
+              <div class="text-body-secondary small mb-1">Accepted Content</div>
+              <div id="aiAcceptedContent" class="ai-prose-box ai-prose-box-compact p-3"></div>
             </div>
           </div>
         </div>
@@ -268,12 +331,36 @@
         </div>
       </div>
 
-      <!-- AI Draft Preview Footer -->
-      <div class="modal-footer d-none" id="aiDraftPreviewFooter">
+      <!-- AI Draft Review Footer -->
+      <div class="modal-footer d-none justify-content-between flex-wrap gap-2"
+           id="aiDraftFooter">
         <button type="button"
-                class="btn btn-secondary"
-                id="aiDraftCloseBtn"
-                data-bs-dismiss="modal">Close</button>
+                class="btn btn-outline-danger"
+                id="aiCancelDraftBtn">Cancel Generation</button>
+        <div class="d-flex gap-2">
+          <button type="button"
+                  class="btn btn-outline-primary"
+                  id="aiReviseDraftBtn">Revise Draft</button>
+          <button type="button"
+                  class="btn btn-primary"
+                  id="aiAcceptDraftBtn">Accept &amp; Edit Post</button>
+        </div>
+      </div>
+
+      <!-- AI Accepted Handoff Footer -->
+      <div class="modal-footer d-none justify-content-between flex-wrap gap-2"
+           id="aiAcceptedFooter">
+        <button type="button"
+                class="btn btn-outline-danger"
+                id="aiDiscardAcceptedBtn">Discard Draft</button>
+        <div class="d-flex gap-2">
+          <button type="button"
+                  class="btn btn-primary d-none"
+                  id="aiLoadAcceptedBtn">Load Into Editor</button>
+          <button type="button"
+                  class="btn btn-primary d-none"
+                  id="aiBackToEditorBtn">Back to Editor</button>
+        </div>
       </div>
     </div>
   </div>

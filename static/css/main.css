@@ -363,6 +363,11 @@ a.article-title:focus {
   line-height: 1.6;
 }
 
+.ai-prose-box-compact {
+  max-height: 14rem;
+  overflow-y: auto;
+}
+
 .ai-sources-list .list-group-item {
   background-color: transparent;
   padding-left: 0;
