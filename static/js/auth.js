@@ -80,8 +80,18 @@ export async function authFetch(url, options = {}) {
 
   const response = await fetch(`${parsedUrl.pathname}${parsedUrl.search}`, {
     ...options,
+    mode: "same-origin",
+    redirect: "manual",
     headers,
   });
+
+  if (
+    response.type === "opaqueredirect" ||
+    response.redirected ||
+    (response.status >= 300 && response.status < 400)
+  ) {
+    throw new Error("Unexpected redirect on authenticated API request");
+  }
 
   if (response.status === 401) {
     localStorage.removeItem("access_token");
