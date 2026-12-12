@@ -1,4 +1,9 @@
-import { authFetch } from "/static/js/auth.js";
+import { authFetch, getCurrentUser, getToken } from "/static/js/auth.js";
+import {
+  clearComposerSession,
+  readComposerSession,
+  writeComposerSession,
+} from "/static/js/composer_session.js";
 import { getErrorMessage, hideModal, showModal } from "/static/js/utils.js";
 
 let isInitialized = false;
@@ -48,6 +53,10 @@ export function initPostComposer() {
   const manualFooter = document.getElementById("manualComposerFooter");
   const manualCancelBtn = document.getElementById("manualCancelBtn");
   const createForm = document.getElementById("createPostForm");
+  const recoveryNotice = document.getElementById("composerRecovery");
+  const resumeComposerBtn = document.getElementById("resumeComposerBtn");
+  const discardComposerBtn = document.getElementById("discardComposerBtn");
+  const manualPublishOutcome = document.getElementById("manualPublishOutcome");
   const manualTitleInput = document.getElementById("title");
   const manualContentInput = document.getElementById("content");
   const manualDraftNotice = document.getElementById("manualDraftNotice");
@@ -150,6 +159,10 @@ export function initPostComposer() {
     !manualPane ||
     !manualFooter ||
     !createForm ||
+    !recoveryNotice ||
+    !resumeComposerBtn ||
+    !discardComposerBtn ||
+    !manualPublishOutcome ||
     !manualTitleInput ||
     !manualContentInput ||
     !manualDraftNotice ||
@@ -214,6 +227,14 @@ export function initPostComposer() {
 
   let isInFlight = false;
   let allowProgrammaticHide = false;
+  const initialToken = getToken();
+  let ownerId = null;
+  let savedRecovery = null;
+  let awaitingRecoveryState = false;
+  let savedReview = null;
+  let configurationEdited = false;
+  let generationRequest = null;
+  let publishUncertain = false;
 
   const aiState = {
     mode: "manual",
@@ -244,6 +265,71 @@ export function initPostComposer() {
   const hasUnrelatedActiveAiSession = () =>
     Boolean(aiState.threadId) && !isEditingAcceptedDraft();
 
+  const sameAuthSession = () => initialToken === getToken();
+  const composerFetch = (url, options) =>
+    authFetch(url, { ...options, expectedToken: initialToken });
+
+  const persistComposer = () => {
+    if (!ownerId || !sameAuthSession() || savedRecovery) return;
+    if (
+      !aiState.threadId &&
+      !configurationEdited &&
+      !manualTitleInput.value &&
+      !manualContentInput.value &&
+      !generationRequest &&
+      !publishUncertain
+    ) {
+      clearComposerSession(ownerId);
+      return;
+    }
+
+    let review = savedReview;
+    if (aiState.interruptId) {
+      review = {
+        stage: aiState.stage,
+        interruptId: aiState.interruptId,
+        feedback: aiState.stage === "research_review" ? aiResearchFeedback.value : aiDraftFeedback.value,
+      };
+    }
+    writeComposerSession(ownerId, {
+      threadId: aiState.threadId,
+      mode: aiState.mode,
+      configuration: {
+        edited: configurationEdited,
+        topic: aiTopicInput.value,
+        tone: aiToneInput.value,
+        audience: aiAudienceInput.value,
+        wordLimit: aiWordLimitInput.value,
+      },
+      review,
+      editor: {
+        threadId: aiState.acceptedEditorThreadId,
+        title: manualTitleInput.value,
+        content: manualContentInput.value,
+      },
+      generationRequest,
+      publishUncertain,
+    });
+  };
+
+  const showPublishOutcome = () => {
+    manualPublishOutcome.classList.toggle("d-none", !publishUncertain);
+  };
+
+  const resetManualEditor = () => {
+    createForm.reset();
+    publishUncertain = false;
+    showPublishOutcome();
+    clearManualError();
+  };
+
+  const showUnknownStartOutcome = () => {
+    showAiAlert(
+      "warning",
+      "The start request may have reached the server. Without a thread ID, this generation cannot be reliably recovered. Your settings are preserved.",
+    );
+  };
+
   const showManualError = (message) => {
     manualErrorAlert.textContent = message;
     manualErrorAlert.classList.remove("d-none");
@@ -267,7 +353,7 @@ export function initPostComposer() {
     );
     aiDiscardInaccessibleSessionBtn.classList.toggle(
       "d-none",
-      !aiState.sessionInaccessible,
+      !(aiState.sessionInaccessible || awaitingRecoveryState),
     );
   };
 
@@ -392,7 +478,7 @@ export function initPostComposer() {
     manualCancelPublishWarningBtn.disabled = isInFlight;
 
     if (aiConfigCancelBtn) aiConfigCancelBtn.disabled = isInFlight;
-    aiStartGenerationBtn.disabled = isInFlight || Boolean(aiState.threadId);
+    aiStartGenerationBtn.disabled = isInFlight || Boolean(aiState.threadId || savedRecovery);
     for (const presetBtn of aiTonePresets) {
       presetBtn.disabled = isInFlight;
     }
@@ -442,6 +528,10 @@ export function initPostComposer() {
     aiState.draftRemainingRevisions = 0;
     aiState.acceptedEditorThreadId = null;
     aiState.sessionInaccessible = false;
+    awaitingRecoveryState = false;
+    savedReview = null;
+    generationRequest = null;
+    configurationEdited = false;
 
     aiResearchContent.textContent = "";
     aiResearchSources.replaceChildren();
@@ -585,11 +675,11 @@ export function initPostComposer() {
 
     renderAcceptedView();
     setMode("manual", { force: true });
+    persistComposer();
   };
 
   const handleAcceptedResponse = (data) => {
-    const alreadyApplied =
-      isEditingAcceptedDraft() && aiState.threadId === data.thread_id;
+    const alreadyApplied = aiState.acceptedEditorThreadId === data.thread_id;
 
     aiState.threadId = data.thread_id;
     aiState.stage = "accepted";
@@ -599,6 +689,7 @@ export function initPostComposer() {
     aiState.draftRemainingRevisions = 0;
 
     if (alreadyApplied) {
+      manualDraftNotice.classList.remove("d-none");
       renderAcceptedView();
       return;
     }
@@ -613,18 +704,18 @@ export function initPostComposer() {
     renderAcceptedView();
   };
 
-  const discardAcceptedDraft = () => {
-    if (isInFlight) {
-      return;
+  const discardLocalAiSession = () => {
+    if (aiState.threadId && aiState.acceptedEditorThreadId === aiState.threadId) {
+      resetManualEditor();
     }
-
-    const wasApplied = isEditingAcceptedDraft();
     clearAiSession();
     clearAiAlert();
+    persistComposer();
+  };
 
-    if (wasApplied) {
-      createForm.reset();
-      clearManualError();
+  const discardAcceptedDraft = () => {
+    if (!isInFlight && aiState.stage === "accepted") {
+      discardLocalAiSession();
     }
   };
 
@@ -648,6 +739,8 @@ export function initPostComposer() {
         });
         return false;
       }
+      awaitingRecoveryState = false;
+      savedReview = null;
       aiState.sessionInaccessible = false;
       if (data.stage === "research_review") {
         renderResearchReview(data, { preserveFeedback });
@@ -658,6 +751,8 @@ export function initPostComposer() {
     }
 
     if (data.stage === "accepted") {
+      awaitingRecoveryState = false;
+      savedReview = null;
       aiState.sessionInaccessible = false;
       handleAcceptedResponse(data);
       return true;
@@ -692,41 +787,51 @@ export function initPostComposer() {
     noticeMessage = null,
     unchangedNoticeMessage = null,
   } = {}) => {
-    if (!aiState.threadId) {
+    if (!aiState.threadId || !sameAuthSession()) {
       return false;
     }
 
     const threadId = aiState.threadId;
-    const previousStage = aiState.stage;
-    const previousInterruptId = aiState.interruptId;
+    const previousStage = aiState.stage || savedReview?.stage;
+    const previousInterruptId = aiState.interruptId || savedReview?.interruptId;
+    const decisionWasUnconfirmed = generationRequest === "resume";
     setInFlight(true, loadingMessage);
 
     try {
-      const response = await authFetch(`/api/ai/generations/${threadId}`, {
+      const response = await composerFetch(`/api/ai/generations/${threadId}`, {
         method: "GET",
       });
 
-      if (!response) {
+      if (!response || !sameAuthSession()) {
         return "redirecting";
       }
 
       if (response.ok) {
         const data = await response.json();
+        if (!sameAuthSession()) return false;
         const stage = data?.stage;
         const sameStage = stage === previousStage;
         const stateUnchanged =
           sameStage && (data?.interrupt_id || null) === previousInterruptId;
         const preserveFeedback =
-          sameStage && (stage === "research_review" || stage === "draft_review");
+          stateUnchanged && (stage === "research_review" || stage === "draft_review");
 
         if (!applyAiResponse(data, { preserveFeedback })) {
           return false;
         }
+        if (!decisionWasUnconfirmed || !stateUnchanged) generationRequest = null;
+        persistComposer();
 
         if (stage === "cancelled" || stage === "accepted") {
           clearAiAlert();
         } else if (stateUnchanged && unchangedNoticeMessage) {
-          showAiAlert("info", unchangedNoticeMessage);
+          showAiAlert("info", unchangedNoticeMessage, { showRefresh: true });
+        } else if (stateUnchanged && decisionWasUnconfirmed) {
+          showAiAlert(
+            "info",
+            "The server still shows the same review. The earlier decision may still be processing. You can refresh the status again before continuing.",
+            { showRefresh: true },
+          );
         } else if (!stateUnchanged && noticeMessage) {
           showAiAlert("info", noticeMessage);
         } else {
@@ -749,6 +854,15 @@ export function initPostComposer() {
         return false;
       }
 
+      if (response.status === 422) {
+        const payload = await safeReadJson(response);
+        if (!sameAuthSession()) return false;
+        showAiAlert("danger", getErrorMessage(payload), {
+          showRefresh: true,
+        });
+        return false;
+      }
+
       if (response.status === 503) {
         showAiAlert(
           "warning",
@@ -765,6 +879,7 @@ export function initPostComposer() {
       );
       return false;
     } catch {
+      if (!sameAuthSession()) return false;
       showAiAlert(
         "warning",
         "Connection interrupted while checking workflow status. Your session is preserved — try Refresh Status again.",
@@ -772,53 +887,41 @@ export function initPostComposer() {
       );
       return false;
     } finally {
-      setInFlight(false);
+      if (sameAuthSession()) setInFlight(false);
     }
   };
 
-  const handleAiErrorResponse = async (response, { hadActiveThread }) => {
-    if (response.status === 409 && hadActiveThread && aiState.threadId) {
-      await syncLatestGenerationState({
-        loadingMessage: "Syncing latest generation state...",
-        noticeMessage:
-          "Your workflow was updated with the latest state from the server. Review it before continuing.",
-        unchangedNoticeMessage:
-          "A workflow conflict occurred, and the current review state on the server is unchanged. Review your input and try again.",
-      });
-      return;
-    }
-
-    if (response.status === 404 && hadActiveThread && aiState.threadId) {
+  const handleAiErrorResponse = async (response) => {
+    if (response.status === 404 && aiState.threadId) {
       showInaccessibleGeneration();
       return;
     }
 
     if (response.status === 422) {
       const payload = await safeReadJson(response);
-      showAiAlert("danger", getErrorMessage(payload));
+      if (sameAuthSession()) showAiAlert("danger", getErrorMessage(payload));
       return;
     }
 
-    if (response.status === 503) {
-      showAiAlert(
-        "danger",
-        "AI blog generation is currently unavailable. You can switch to Write Manually to create your post.",
-      );
+    if (!aiState.threadId && generationRequest === "start") {
+      showUnknownStartOutcome();
       return;
     }
 
-    if (response.status === 409) {
+    if (response.status === 503 && aiState.threadId) {
       showAiAlert(
         "warning",
-        "This request could not be completed due to a workflow conflict. Please try again.",
-        { showRefresh: Boolean(aiState.threadId) },
+        "The AI service is temporarily unavailable. Your inputs are preserved. Use Refresh Status to check your session.",
+        { showRefresh: true },
       );
       return;
     }
 
     showAiAlert(
       "danger",
-      "The AI service encountered an error while processing your request. Your inputs are preserved — please try again.",
+      aiState.threadId
+        ? "The AI service could not confirm your decision. Your inputs are preserved. Use Refresh Status before trying again."
+        : "The AI service could not start generation. Your settings are preserved.",
       { showRefresh: Boolean(aiState.threadId) },
     );
   };
@@ -826,7 +929,10 @@ export function initPostComposer() {
   const publishManualPost = async ({ discardThreadId = null } = {}) => {
     const associatedThreadId = isEditingAcceptedDraft() ? aiState.threadId : null;
     const unrelatedThreadId = associatedThreadId ? null : aiState.threadId;
-    if (isInFlight || (unrelatedThreadId && discardThreadId !== unrelatedThreadId)) {
+    if (
+      isInFlight || !sameAuthSession() ||
+      (unrelatedThreadId && discardThreadId !== unrelatedThreadId)
+    ) {
       return;
     }
 
@@ -837,10 +943,13 @@ export function initPostComposer() {
     const postData = Object.fromEntries(formData.entries());
 
     let redirecting = false;
+    const previousPublishUncertain = publishUncertain;
+    publishUncertain = true;
+    persistComposer();
     setInFlight(true);
 
     try {
-      const response = await authFetch("/api/posts", {
+      const response = await composerFetch("/api/posts", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -848,13 +957,14 @@ export function initPostComposer() {
         body: JSON.stringify(postData),
       });
 
-      if (!response) {
+      if (!response || !sameAuthSession()) {
         redirecting = true;
         return;
       }
 
       if (response.ok) {
         const data = await response.json();
+        if (!sameAuthSession()) return;
         const successMessageEl = document.getElementById("successMessage");
         const successModalEl = document.getElementById("successModal");
 
@@ -862,11 +972,11 @@ export function initPostComposer() {
           successMessageEl.textContent = `Post "${data.title}" created successfully!`;
         }
 
+        resetManualEditor();
         if (associatedThreadId || unrelatedThreadId) {
           clearAiSession();
         }
-        createForm.reset();
-        clearManualError();
+        persistComposer();
 
         if (successModalEl) {
           successModalEl.addEventListener(
@@ -900,18 +1010,18 @@ export function initPostComposer() {
         }
       } else {
         const errorPayload = await safeReadJson(response);
-        showManualError(
-          response.status >= 500
-            ? "Publishing failed due to a server error. The post may have been created — check before retrying. Your content is preserved."
-            : getErrorMessage(errorPayload),
-        );
+        if (!sameAuthSession()) return;
+        if (response.status < 500 && response.status !== 408) {
+          publishUncertain = previousPublishUncertain;
+          showManualError(getErrorMessage(errorPayload));
+        }
+        persistComposer();
+        showPublishOutcome();
       }
     } catch {
-      showManualError(
-        "Network error while publishing. The server may have created the post even though confirmation was not received. Your content is preserved.",
-      );
+      if (sameAuthSession()) showPublishOutcome();
     } finally {
-      if (!redirecting && isInFlight) {
+      if (!redirecting && isInFlight && sameAuthSession()) {
         setInFlight(false);
       }
     }
@@ -952,6 +1062,7 @@ export function initPostComposer() {
     if (
       !config ||
       isInFlight ||
+      !sameAuthSession() ||
       aiState.sessionInaccessible ||
       !aiState.threadId ||
       !aiState.interruptId ||
@@ -983,13 +1094,15 @@ export function initPostComposer() {
 
     let redirecting = false;
     let needsStateSync = false;
+    generationRequest = "resume";
+    persistComposer();
     setInFlight(
       true,
       config.loadingMessages[decision] || "Processing decision...",
     );
 
     try {
-      const response = await authFetch(
+      const response = await composerFetch(
         `/api/ai/generations/${aiState.threadId}/resume`,
         {
           method: "POST",
@@ -1005,28 +1118,37 @@ export function initPostComposer() {
         },
       );
 
-      if (!response) {
+      if (!response || !sameAuthSession()) {
         redirecting = true;
         return;
       }
 
       if (response.ok) {
         const data = await response.json();
+        if (!sameAuthSession()) return;
         clearAiAlert();
-        applyAiResponse(data);
+        if (applyAiResponse(data)) {
+          generationRequest = null;
+          persistComposer();
+        }
       } else if (response.status === 409 && aiState.threadId) {
         needsStateSync = true;
       } else {
-        await handleAiErrorResponse(response, { hadActiveThread: true });
+        if (response.status < 500 && response.status !== 408) {
+          generationRequest = null;
+          persistComposer();
+        }
+        await handleAiErrorResponse(response);
       }
     } catch {
+      if (!sameAuthSession()) return;
       showAiAlert(
         "warning",
         "Network error while submitting your decision. The server may still be processing it — wait a moment and click Refresh Status to check.",
         { showRefresh: Boolean(aiState.threadId) },
       );
     } finally {
-      if (!redirecting && isInFlight) {
+      if (!redirecting && isInFlight && sameAuthSession()) {
         setInFlight(false);
       }
     }
@@ -1052,30 +1174,48 @@ export function initPostComposer() {
   createModalEl.addEventListener("show.bs.modal", () => {
     clearManualError();
     hideUnrelatedPublishWarning();
+    showPublishOutcome();
     if (aiState.mode === "ai" && aiState.view === "configure") {
-      clearAiAlert();
+      if (!aiState.threadId && generationRequest !== "start") clearAiAlert();
     }
   });
 
   // Mode Switcher
   modeManualBtn.addEventListener("click", () => {
     setMode("manual");
+    persistComposer();
   });
 
   modeAiBtn.addEventListener("click", () => {
     setMode("ai");
+    persistComposer();
   });
+
+  const saveConfiguration = () => {
+    configurationEdited = true;
+    persistComposer();
+  };
+
+  aiConfigForm.addEventListener("input", saveConfiguration);
+  createForm.addEventListener("input", persistComposer);
 
   // Tone Preset Buttons
   for (const presetBtn of aiTonePresets) {
     presetBtn.addEventListener("click", () => {
       if (isInFlight) return;
       aiToneInput.value = presetBtn.dataset.tone || "Professional";
+      saveConfiguration();
     });
   }
 
-  aiResearchFeedback.addEventListener("input", updateResearchFeedbackCounter);
-  aiDraftFeedback.addEventListener("input", updateDraftFeedbackCounter);
+  aiResearchFeedback.addEventListener("input", () => {
+    updateResearchFeedbackCounter();
+    persistComposer();
+  });
+  aiDraftFeedback.addEventListener("input", () => {
+    updateDraftFeedbackCounter();
+    persistComposer();
+  });
 
   aiRefreshStatusBtn.addEventListener("click", async () => {
     if (isInFlight || !aiState.threadId) return;
@@ -1085,23 +1225,28 @@ export function initPostComposer() {
   });
 
   aiDiscardInaccessibleSessionBtn.addEventListener("click", () => {
-    if (isInFlight || !aiState.sessionInaccessible) return;
+    if (isInFlight || !(aiState.sessionInaccessible || awaitingRecoveryState)) return;
     if (!window.confirm("Discard this local AI session, including its draft and feedback?")) {
       return;
     }
-    clearAiSession();
-    clearAiAlert();
+    discardLocalAiSession();
   });
 
   // Manual Post Submission
   createForm.addEventListener("submit", async (event) => {
     event.preventDefault();
+    await recoveryReady;
 
-    if (isInFlight) {
+    if (isInFlight || !sameAuthSession()) {
       return;
     }
 
     clearManualError();
+    if (savedRecovery) {
+      showManualError("Resume or discard the saved composer session before publishing.");
+      resumeComposerBtn.focus();
+      return;
+    }
 
     if (hasUnrelatedActiveAiSession()) {
       manualActiveAiWarning.classList.remove("d-none");
@@ -1115,6 +1260,7 @@ export function initPostComposer() {
   manualConfirmPublishBtn.addEventListener("click", async () => {
     if (
       isInFlight ||
+      !sameAuthSession() ||
       !hasUnrelatedActiveAiSession() ||
       manualActiveAiWarning.classList.contains("d-none")
     ) {
@@ -1136,8 +1282,9 @@ export function initPostComposer() {
   // AI Step 1: Start Generation (POST /api/ai/generations)
   aiConfigForm.addEventListener("submit", async (event) => {
     event.preventDefault();
+    await recoveryReady;
 
-    if (isInFlight || aiState.threadId) {
+    if (isInFlight || aiState.threadId || savedRecovery || !sameAuthSession()) {
       return;
     }
 
@@ -1176,10 +1323,13 @@ export function initPostComposer() {
     }
 
     let redirecting = false;
+    configurationEdited = true;
+    generationRequest = "start";
+    persistComposer();
     setInFlight(true, "Researching your topic and gathering sources...");
 
     try {
-      const response = await authFetch("/api/ai/generations", {
+      const response = await composerFetch("/api/ai/generations", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -1192,25 +1342,32 @@ export function initPostComposer() {
         }),
       });
 
-      if (!response) {
+      if (!response || !sameAuthSession()) {
         redirecting = true;
         return;
       }
 
       if (response.ok) {
         const data = await response.json();
+        if (!sameAuthSession()) return;
         clearAiAlert();
-        applyAiResponse(data);
+        if (applyAiResponse(data)) {
+          generationRequest = null;
+          persistComposer();
+        } else {
+          showUnknownStartOutcome();
+        }
       } else {
-        await handleAiErrorResponse(response, { hadActiveThread: false });
+        if (response.status < 500 && ![408, 409].includes(response.status)) {
+          generationRequest = null;
+          persistComposer();
+        }
+        await handleAiErrorResponse(response);
       }
     } catch {
-      showAiAlert(
-        "warning",
-        "Network error while starting generation. The server may have processed your request even though confirmation was not received. Your settings are preserved — check your connection before trying again.",
-      );
+      if (sameAuthSession()) showUnknownStartOutcome();
     } finally {
-      if (!redirecting && isInFlight) {
+      if (!redirecting && isInFlight && sameAuthSession()) {
         setInFlight(false);
       }
     }
@@ -1251,15 +1408,107 @@ export function initPostComposer() {
   aiBackToEditorBtn.addEventListener("click", () => {
     if (isInFlight) return;
     setMode("manual");
+    persistComposer();
   });
 
   aiDiscardAcceptedBtn.addEventListener("click", discardAcceptedDraft);
+
+  discardComposerBtn.addEventListener("click", () => {
+    if (!savedRecovery || !sameAuthSession()) return;
+    if (!window.confirm("Discard the saved composer session in this tab?")) return;
+    clearComposerSession(ownerId);
+    savedRecovery = null;
+    configurationEdited = false;
+    recoveryNotice.classList.add("d-none");
+    clearManualError();
+    syncActionStates();
+    persistComposer();
+  });
+
+  resumeComposerBtn.addEventListener("click", async () => {
+    if (!savedRecovery || isInFlight || !sameAuthSession()) return;
+    const { threadId, mode, configuration, review, editor } = savedRecovery;
+    const restoreEditor = Boolean(editor.threadId || editor.title || editor.content);
+    const conflictsWithEditor = Boolean(manualTitleInput.value || manualContentInput.value) &&
+      (manualTitleInput.value !== editor.title || manualContentInput.value !== editor.content);
+    if (restoreEditor && conflictsWithEditor &&
+        !window.confirm("Replace the current manual editor text with the text from the saved session?")) {
+      return;
+    }
+
+    generationRequest = savedRecovery.generationRequest;
+    publishUncertain = savedRecovery.publishUncertain;
+    savedRecovery = null;
+    recoveryNotice.classList.add("d-none");
+    clearManualError();
+    showPublishOutcome();
+
+    aiTopicInput.value = configuration.topic;
+    aiToneInput.value = configuration.tone;
+    aiAudienceInput.value = configuration.audience;
+    aiWordLimitInput.value = configuration.wordLimit;
+    configurationEdited = configuration.edited;
+    if (restoreEditor) {
+      manualTitleInput.value = editor.title;
+      manualContentInput.value = editor.content;
+    }
+    aiState.threadId = threadId;
+    aiState.acceptedEditorThreadId = editor.threadId;
+    savedReview = review;
+    if (review?.stage === "research_review") {
+      aiResearchFeedback.value = review.feedback;
+      updateResearchFeedbackCounter();
+    } else if (review?.stage === "draft_review") {
+      aiDraftFeedback.value = review.feedback;
+      updateDraftFeedbackCounter();
+    }
+
+    setMode(threadId || generationRequest === "start" ? "ai" : mode);
+    syncActionStates();
+    persistComposer();
+    if (threadId) {
+      awaitingRecoveryState = true;
+      const restored = await syncLatestGenerationState({ loadingMessage: "Restoring AI session..." });
+      if (
+        restored === true && sameAuthSession() && aiState.threadId &&
+        (aiState.stage !== "accepted" || (editor.threadId && isEditingAcceptedDraft()))
+      ) {
+        setMode(mode);
+        persistComposer();
+      }
+    } else if (generationRequest === "start") {
+      showUnknownStartOutcome();
+    }
+  });
 
   // Initialize default view state
   updateResearchFeedbackCounter();
   updateDraftFeedbackCounter();
   setAiView("configure");
   setMode("manual");
+  const recoveryReady = getCurrentUser().then((user) => {
+    if (!sameAuthSession() || !Number.isSafeInteger(user?.id)) return;
+    ownerId = user.id;
+    savedRecovery = readComposerSession(ownerId);
+    if (savedRecovery) {
+      resumeComposerBtn.textContent = savedRecovery.threadId ? "Resume AI Session" : "Restore Composer";
+      recoveryNotice.classList.remove("d-none");
+    } else {
+      persistComposer();
+    }
+    syncActionStates();
+  }).catch(() => {
+    // Composer requests can still use the existing authentication flow.
+  });
+
+  window.addEventListener("storage", (event) => {
+    if ((event.key === "access_token" || event.key === null) && !sameAuthSession()) {
+      window.location.reload();
+    }
+  });
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted && !sameAuthSession()) window.location.reload();
+  });
 }
 
 initPostComposer();

@@ -1,22 +1,25 @@
+import { clearComposerSession } from "/static/js/composer_session.js";
+
 let currentUser = null;
-let fetchPromise = null;
+let currentUserToken = null;
+let userRequest = null;
 
 export async function getCurrentUser() {
-  if (currentUser) {
+  const token = getToken();
+  if (!token) return null;
+
+  if (currentUser && currentUserToken === token) {
     return currentUser;
   }
 
   // Return in-progress fetch to prevent duplicate API calls
-  if (fetchPromise) {
-    return fetchPromise;
+  if (userRequest?.token === token) {
+    return userRequest.promise;
   }
 
-  const token = localStorage.getItem("access_token");
-  if (!token) {
-    return null;
-  }
-
-  fetchPromise = (async () => {
+  const request = { token };
+  userRequest = request;
+  request.promise = (async () => {
     try {
       const response = await fetch("/api/users/me", {
         headers: {
@@ -25,26 +28,32 @@ export async function getCurrentUser() {
       });
 
       if (response.ok) {
-        currentUser = await response.json();
+        const user = await response.json();
+        if (getToken() !== token) return null;
+        currentUser = user;
+        currentUserToken = token;
         return currentUser;
       }
 
-      localStorage.removeItem("access_token");
+      if (getToken() === token) {
+        localStorage.removeItem("access_token");
+      }
       return null;
     } catch (error) {
       console.error("Error fetching current user:", error);
       return null;
     } finally {
-      fetchPromise = null;
+      if (userRequest === request) userRequest = null;
     }
   })();
 
-  return fetchPromise;
+  return request.promise;
 }
 
 export function logout() {
   localStorage.removeItem("access_token");
-  currentUser = null;
+  clearComposerSession();
+  clearUserCache();
   window.location.href = "/";
 }
 
@@ -58,9 +67,10 @@ export function setToken(token) {
 
 export function clearUserCache() {
   currentUser = null;
+  currentUserToken = null;
 }
 
-export async function authFetch(url, options = {}) {
+export async function authFetch(url, { expectedToken, ...options } = {}) {
   const parsedUrl = new URL(url, window.location.origin);
   if (
     parsedUrl.origin !== window.location.origin ||
@@ -70,6 +80,7 @@ export async function authFetch(url, options = {}) {
   }
 
   const token = getToken();
+  if (expectedToken !== undefined && token !== expectedToken) return null;
   if (!token) {
     window.location.href = "/login";
     return null;
@@ -84,6 +95,7 @@ export async function authFetch(url, options = {}) {
     redirect: "manual",
     headers,
   });
+  if (getToken() !== token) return null;
 
   if (
     response.type === "opaqueredirect" ||

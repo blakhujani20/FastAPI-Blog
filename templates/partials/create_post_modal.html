@@ -16,6 +16,13 @@
       </div>
 
       <div class="modal-body">
+        <div id="composerRecovery" class="alert alert-info d-none" role="status">
+          <p class="mb-2">You have a saved composer session in this tab.</p>
+          <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-sm btn-primary" id="resumeComposerBtn">Resume AI Session</button>
+            <button type="button" class="btn btn-sm btn-outline-danger" id="discardComposerBtn">Discard Saved Session</button>
+          </div>
+        </div>
         <!-- Creation Method Switcher -->
         <div class="btn-group w-100 mb-3"
              role="group"
@@ -46,6 +53,9 @@
             <div id="createPostError"
                  class="alert alert-danger d-none"
                  role="alert"></div>
+            <div id="manualPublishOutcome" class="alert alert-warning d-none" role="alert">
+              An earlier publish request may have created the post. Check your existing posts before trying again. Your editor content is preserved.
+            </div>
             <div id="manualActiveAiWarning"
                  class="alert alert-warning d-none"
                  role="alert">
