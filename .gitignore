@@ -12,6 +12,16 @@ wheels/
 # Environment variables and secrets
 .env
 .env.*
+.envrc
+.aws/
+.config/gcloud/
+credentials.json
+application_default_credentials.json
+*service-account*.json
+*.pem
+*.key
+*.p12
+*.pfx
 
 # Database
 *.db

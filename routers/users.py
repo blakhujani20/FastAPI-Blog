@@ -1,4 +1,5 @@
 ## Imports for Users Router
+import logging
 from typing import Annotated
 from datetime import timedelta, UTC, datetime
 
@@ -55,6 +56,7 @@ from image_utils import (
 from email_utils import send_password_reset_email
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 @router.post(
@@ -444,10 +446,13 @@ async def upload_profile_picture(
     try:
         await upload_profile_image(processed_bytes, new_filename)
     except ClientError as err:
+        logger.error(
+            "S3 profile image upload failed for user %s (%s)", user_id, type(err).__name__
+        )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to upload image. Please try again.",
-        ) from err
+        ) from None
 
     old_filename = current_user.image_file
 

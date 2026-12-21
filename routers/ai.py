@@ -3,6 +3,7 @@ import logging
 from typing import Annotated
 from uuid import uuid4
 from langgraph.types import Command
+from langsmith import tracing_context
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -54,23 +55,20 @@ async def start_generation(
     }
 
     try:
-        await graph.ainvoke(
-            request.model_dump(),
-            config=config,
-        )
+        with tracing_context(enabled=False):
+            await graph.ainvoke(request.model_dump(), config=config)
 
         snapshot = await graph.aget_state(config)
 
     except Exception as exc:
-        logger.exception(
-            "AI generation failed for thread %s",
-            thread_id,
+        logger.error(
+            "AI generation failed for thread %s (%s)", thread_id, type(exc).__name__
         )
 
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="AI blog generation failed",
-        ) from exc
+        ) from None
 
     return build_generation_response(
         thread_id,
@@ -96,15 +94,14 @@ async def get_generation(
         snapshot = await graph.aget_state(config)
 
     except Exception as exc:
-        logger.exception(
-            "Failed to retrieve AI generation %s",
-            session.thread_id,
+        logger.error(
+            "Failed to retrieve AI generation %s (%s)", session.thread_id, type(exc).__name__
         )
 
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to retrieve AI generation",
-        ) from exc
+        ) from None
 
     return build_generation_response(
         session.thread_id,
@@ -143,7 +140,7 @@ async def resume_generation(
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
                     detail="AI generation is already being processed",
-                ) from exc
+                ) from None
 
             raise
 
@@ -189,17 +186,18 @@ async def resume_generation(
             )
 
         # Resume the pending interrupt
-        await graph.ainvoke(
-            Command(
-                resume={
-                    current.interrupt_id: {
-                        "decision": request.decision,
-                        "feedback": request.feedback,
+        with tracing_context(enabled=False):
+            await graph.ainvoke(
+                Command(
+                    resume={
+                        current.interrupt_id: {
+                            "decision": request.decision,
+                            "feedback": request.feedback,
+                        }
                     }
-                }
-            ),
-            config=config,
-        )
+                ),
+                config=config,
+            )
 
         snapshot = await graph.aget_state(config)
 
@@ -212,14 +210,13 @@ async def resume_generation(
         raise
 
     except Exception as exc:
-        logger.exception(
-            "Failed to resume AI generation %s",
-            thread_id,
+        logger.error(
+            "Failed to resume AI generation %s (%s)", thread_id, type(exc).__name__
         )
 
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to resume AI generation",
-        ) from exc
+        ) from None
     finally:
         await db.rollback()

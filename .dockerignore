@@ -20,6 +20,25 @@ htmlcov/
 # Environment variables and secrets
 .env
 .env.*
+**/.env
+**/.env.*
+**/.envrc
+**/.aws
+**/.config/gcloud
+**/credentials.json
+**/application_default_credentials.json
+**/*service-account*.json
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+
+# Local diagnostics and demo data
+check_checkpoint.py
+check_llm.py
+check_s3.py
+populate_db.py
+populate images/
 
 # Database
 *.db

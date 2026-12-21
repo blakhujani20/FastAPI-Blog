@@ -1,8 +1,9 @@
 import json
+import logging
 from langchain.messages import ToolMessage
 from langgraph.types import interrupt
 
-from ai.services import get_llm, get_search_tool
+from ai.services import get_llm, get_search_tool, invoke_gemini
 from ai.schemas import BlogOutput, ResearchOutput, ResearchReview, DraftReview
 from ai.prompts import (
     writer_prompt,
@@ -14,6 +15,7 @@ from ai.state import BlogState
 
 MAX_RESEARCH_REVISIONS = 2
 MAX_DRAFT_REVISIONS = 2
+logger = logging.getLogger(__name__)
 
 
 async def writer_node(state: BlogState) -> dict[str, str]:
@@ -23,7 +25,7 @@ async def writer_node(state: BlogState) -> dict[str, str]:
 
     chain = writer_prompt | structured_llm
 
-    response = await chain.ainvoke(state)
+    response = await invoke_gemini(chain, state)
 
     return {
         "draft_title": response.title,
@@ -53,7 +55,7 @@ async def research_node(state: BlogState) -> dict[str, str | list[str]]:
     research_data: list[dict] = []
 
     while search_count < max_searches:
-        response = await llm_with_tools.ainvoke(messages)
+        response = await invoke_gemini(llm_with_tools, messages)
 
         messages.append(response)
 
@@ -73,25 +75,35 @@ async def research_node(state: BlogState) -> dict[str, str | list[str]]:
             search_count += 1
 
             # Execute only the query requested by the LLM
-            tool_response = await search.ainvoke(
-                {**tool_call, "args": {"query": tool_call["args"]["query"]}}
-            )
-
-            messages.append(tool_response)
-
-            if tool_response.status != "success":
-                continue
-
+            results = []
             try:
-                search_data = json.loads(tool_response.content)
-            except json.JSONDecodeError, TypeError:
-                continue
+                tool_response = await search.ainvoke(
+                    {**tool_call, "args": {"query": tool_call["args"]["query"]}}
+                )
+                if tool_response.status == "success":
+                    search_data = json.loads(tool_response.content)
+                    if isinstance(search_data, dict) and "error" not in search_data:
+                        results = search_data.get("results") or []
+            except Exception as exc:
+                logger.warning("Tavily search failed (%s)", type(exc).__name__)
 
-            if isinstance(search_data, dict):
-                for result in search_data.get("results", []):
-                    if result.get("url") and result.get("content"):
-                        sources.add(result["url"])
-                        research_data.append(result)
+            if not results:
+                logger.info("Tavily search returned no usable results")
+            # Only successful search results belong in the next model prompt.
+            messages.append(
+                ToolMessage(
+                    content=(
+                        json.dumps({"results": results})
+                        if results
+                        else "Search returned no results."
+                    ),
+                    tool_call_id=tool_call["id"],
+                )
+            )
+            for result in results:
+                if result.get("url") and result.get("content"):
+                    sources.add(result["url"])
+                    research_data.append(result)
 
     if not research_data:
         raise RuntimeError("No usable research results were retrieved")
@@ -101,13 +113,14 @@ async def research_node(state: BlogState) -> dict[str, str | list[str]]:
 
     chain = research_summary_prompt | structured_llm
 
-    summary = await chain.ainvoke(
+    summary = await invoke_gemini(
+        chain,
         {
             "topic": state["topic"],
             "audience": state["audience"],
             "research_data": json.dumps(research_data),
             "research_feedback": state.get("research_feedback", "None"),
-        }
+        },
     )
 
     return {
@@ -123,7 +136,7 @@ async def editor_node(state: BlogState) -> dict[str, str]:
 
     chain = editor_prompt | structured_llm
 
-    response = await chain.ainvoke(state)
+    response = await invoke_gemini(chain, state)
 
     return {
         "draft_title": response.title,
