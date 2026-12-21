@@ -86,7 +86,9 @@
                         id="content"
                         name="content"
                         rows="8"
+                        aria-describedby="composerMarkdownHint"
                         required></textarea>
+              <div id="composerMarkdownHint" class="form-text">Markdown is supported.</div>
             </div>
           </form>
         </div>
@@ -221,7 +223,7 @@
               <span class="badge text-bg-secondary" id="aiResearchRevisionsBadge"></span>
             </div>
 
-            <div id="aiResearchContent" class="ai-prose-box p-3 mb-3"></div>
+            <div id="aiResearchContent" class="markdown-body ai-prose-box p-3 mb-3"></div>
 
             <div class="mb-3">
               <h6 class="mb-2">Sources</h6>
@@ -256,7 +258,7 @@
 
             <div class="mb-3">
               <div class="text-body-secondary small mb-1">Content</div>
-              <div id="aiDraftContent" class="ai-prose-box p-3"></div>
+              <div id="aiDraftContent" class="markdown-body ai-prose-box p-3"></div>
             </div>
 
             <div class="mb-2">
@@ -295,7 +297,7 @@
 
             <div class="mb-2">
               <div class="text-body-secondary small mb-1">Accepted Content</div>
-              <div id="aiAcceptedContent" class="ai-prose-box ai-prose-box-compact p-3"></div>
+              <div id="aiAcceptedContent" class="markdown-body ai-prose-box p-3"></div>
             </div>
           </div>
         </div>
@@ -306,7 +308,7 @@
         <button type="button"
                 class="btn btn-outline-secondary"
                 id="manualCancelBtn"
-                data-bs-dismiss="modal">Cancel</button>
+                data-bs-dismiss="modal">Close</button>
         <button type="submit"
                 class="btn btn-primary"
                 id="createPostSubmitBtn"
@@ -318,7 +320,7 @@
         <button type="button"
                 class="btn btn-outline-secondary"
                 id="aiConfigCancelBtn"
-                data-bs-dismiss="modal">Cancel</button>
+                data-bs-dismiss="modal">Close</button>
         <button type="submit"
                 class="btn btn-primary"
                 id="aiStartGenerationBtn"

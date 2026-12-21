@@ -1,4 +1,5 @@
 import { authFetch, getCurrentUser, getToken } from "/static/js/auth.js";
+import { renderMarkdown } from "/static/js/markdown.js";
 import {
   clearComposerSession,
   readComposerSession,
@@ -574,7 +575,7 @@ export function initPostComposer() {
     aiState.acceptedEditorThreadId = null;
     manualDraftNotice.classList.add("d-none");
 
-    aiResearchContent.textContent = aiState.research;
+    renderMarkdown(aiResearchContent, aiState.research);
 
     aiResearchSources.replaceChildren();
     if (aiState.sources.length === 0) {
@@ -635,7 +636,7 @@ export function initPostComposer() {
     manualDraftNotice.classList.add("d-none");
 
     aiDraftTitle.textContent = aiState.draftTitle;
-    aiDraftContent.textContent = aiState.draftContent;
+    renderMarkdown(aiDraftContent, aiState.draftContent);
     aiDraftRevisionsBadge.textContent = `Revisions left: ${aiState.draftRemainingRevisions}`;
     aiDraftRevisionNote.textContent =
       aiState.draftRemainingRevisions > 0
@@ -653,7 +654,7 @@ export function initPostComposer() {
 
   const renderAcceptedView = () => {
     aiAcceptedTitle.textContent = aiState.draftTitle;
-    aiAcceptedContent.textContent = aiState.draftContent;
+    renderMarkdown(aiAcceptedContent, aiState.draftContent);
 
     const applied = isEditingAcceptedDraft();
     aiAcceptedConflictNote.classList.toggle("d-none", applied);
