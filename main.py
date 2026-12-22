@@ -1,5 +1,7 @@
+import logging
 from typing import Annotated
 from contextlib import asynccontextmanager
+from uuid import uuid4
 
 from fastapi.exception_handlers import (
     http_exception_handler,
@@ -8,6 +10,7 @@ from fastapi.exception_handlers import (
 
 from fastapi import FastAPI, Request, HTTPException, status, Depends
 from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -16,17 +19,60 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlalchemy import select, func, text
 
+from psycopg_pool import AsyncConnectionPool
+from psycopg.rows import dict_row
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+
 import models
 from database import get_db, engine
-from routers import users, posts
+from routers import users, posts, ai
 from config import settings
+from ai.workflow import build_blog_graph
+
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI):
-    yield
-    # shutdown code
-    await engine.dispose()
+async def lifespan(app: FastAPI):
+    app.state.blog_graph = None
+
+    try:
+        if (
+            settings.checkpoint_database_url
+            and settings.google_api_key
+            and settings.tavily_api_key
+        ):
+            async with AsyncConnectionPool(
+                conninfo=(settings.checkpoint_database_url.get_secret_value()),
+                min_size=1,
+                max_size=5,
+                open=False,
+                kwargs={
+                    "autocommit": True,
+                    "prepare_threshold": 0,
+                    "row_factory": dict_row,
+                },
+            ) as pool:
+
+                await pool.wait(timeout=10)
+
+                checkpointer = AsyncPostgresSaver(pool)
+
+                app.state.blog_graph = build_blog_graph(checkpointer)
+
+                yield
+
+        else:
+            yield
+
+    except Exception as exc:
+        raise RuntimeError(f"Application lifespan failed ({type(exc).__name__})") from None
+    finally:
+        app.state.blog_graph = None
+        try:
+            await engine.dispose()
+        except Exception as exc:
+            raise RuntimeError(f"Database shutdown failed ({type(exc).__name__})") from None
 
 
 app = FastAPI(lifespan=lifespan)
@@ -37,12 +83,29 @@ templates = Jinja2Templates(directory="templates")
 
 app.include_router(users.router, prefix="/api/users", tags=["users"])
 app.include_router(posts.router, prefix="/api/posts", tags=["posts"])
+app.include_router(ai.router, prefix="/api/ai", tags=["ai"])
 
 
 ## Security Headers Middleware
 @app.middleware("http")
 async def add_security_headers(request: Request, call_next):
-    response = await call_next(request)
+    try:
+        response = await call_next(request)
+    except Exception as exc:
+        error_id = uuid4().hex
+        route = request.scope.get("route")
+        logger.error(
+            "Request failed: id=%s method=%s route=%s category=%s",
+            error_id,
+            request.method,
+            getattr(route, "path", "<unmatched>"),
+            type(exc).__name__,
+        )
+        if request.url.path.startswith("/api"):
+            response = JSONResponse({"detail": "Internal Server Error"}, status_code=500)
+        else:
+            response = PlainTextResponse("Internal Server Error", status_code=500)
+        response.headers["X-Request-ID"] = error_id
 
     response.headers["X-Frame-Options"] = "SAMEORIGIN"
 
@@ -65,10 +128,11 @@ async def health_check(db: Annotated[AsyncSession, Depends(get_db)]):
     try:
         await db.execute(text("SELECT 1"))
     except Exception as exc:
+        logger.warning("Database health check failed (%s)", type(exc).__name__)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Database unavailable",
-        ) from exc
+        ) from None
     return {"status": "healthy"}
 
 

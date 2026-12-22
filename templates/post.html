@@ -1,22 +1,23 @@
 {% extends "layout.html" %}
 {% block content %}
-  <article class="content-section py-3 px-4 mb-4">
-    <div class="d-flex align-items-start gap-4">
-      <img class="rounded-circle article-img flex-shrink-0"
-           src="{{ post.author.image_path }}"
-           alt="{{ post.author.username }}'s profile picture"
-           width="64"
-           height="64"
-           loading="lazy">
-      <div class="flex-grow-1">
-        <div class="article-metadata mb-2">
-          <a class="me-2" href="{{ url_for('user_posts', user_id=post.author.id) }}">{{ post.author.username }}</a>
-          <small class="text-body-secondary">{{ post.date_posted.strftime("%B %d, %Y") }}</small>
+  <article class="content-section article-page">
+    <header class="mb-4">
+      <h1 class="article-title mb-3">{{ post.title }}</h1>
+      <div class="d-flex align-items-center gap-2">
+        <img class="rounded-circle article-img flex-shrink-0"
+             src="{{ post.author.image_path }}"
+             alt=""
+             width="40"
+             height="40">
+        <div class="article-metadata">
+          <a href="{{ url_for('user_posts', user_id=post.author.id) }}">{{ post.author.username }}</a>
+          <time class="text-body-secondary" datetime="{{ post.date_posted.isoformat() }}">{{ post.date_posted.strftime("%B %d, %Y") }}</time>
         </div>
-        <h2 class="article-title">{{ post.title }}</h2>
-        <p class="article-content">{{ post.content }}</p>
+      </div>
+    </header>
+    <div id="articleBody" class="markdown-body">{{ post.content }}</div>
 
-        <div id="postActions" class="post-actions mt-3 pt-3 border-top d-none">
+    <div id="postActions" class="post-actions mt-4 pt-3 border-top d-none">
         <button type="button"
                 class="btn btn-outline-secondary me-1"
                 data-bs-toggle="modal"
@@ -25,9 +26,6 @@
                 class="btn btn-outline-danger"
                 data-bs-toggle="modal"
                 data-bs-target="#deleteModal">Delete Post</button>
-        </div>
-
-      </div>
     </div>
   </article>
 
@@ -63,8 +61,10 @@
               <textarea class="form-control"
                         id="editContent"
                         name="content"
-                        rows="5"
+                        rows="8"
+                        aria-describedby="editMarkdownHint"
                         required>{{ post.content }}</textarea>
+              <div id="editMarkdownHint" class="form-text">Markdown is supported.</div>
             </div>
           </div>
           <div class="modal-footer">
@@ -111,10 +111,13 @@
 {% block scripts %}
 <script type="module">
     import { getCurrentUser, getToken } from '/static/js/auth.js';
+    import { renderMarkdown } from '/static/js/markdown.js';
     import { getErrorMessage, showModal, hideModal } from '/static/js/utils.js';
 
     const postId = {{ post.id }};
     const postUserId = {{ post.user_id }};
+    const articleBody = document.getElementById('articleBody');
+    renderMarkdown(articleBody, articleBody.textContent);
 
     // Show edit/delete buttons only if current user owns this post
     async function checkOwnership() {

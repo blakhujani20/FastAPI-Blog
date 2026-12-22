@@ -1,11 +1,11 @@
 {
-  "name": "FastAPI Blog",
-  "short_name": "FastAPI Blog",
-  "description": "FastAPI Tutorial",
+  "name": "Post.exe",
+  "short_name": "Post.exe",
+  "description": "A blog with an optional AI-assisted writing workflow.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#527c9f",
+  "background_color": "#f5f7fa",
+  "theme_color": "#18232f",
   "icons": [
     {
       "src": "/static/icons/icon.png",

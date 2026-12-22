@@ -27,7 +27,7 @@ export function hideModal(modalId) {
 export function escapeHtml(text) {
   const div = document.createElement("div");
   div.textContent = text;
-  return div.innerHTML;
+  return div.innerHTML.replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
 
 // Date formatting to match server's strftime("%B %d, %Y")

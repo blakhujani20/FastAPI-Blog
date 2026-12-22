@@ -14,4 +14,7 @@ tests/
 media/
 populate images/
 check_s3.py
+check_checkpoint.py
+check_llm.py
 populate_db.py
+snppits.txt

@@ -2,8 +2,9 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+from uuid import UUID, uuid4
 
 from database import Base
 from config import settings
@@ -29,6 +30,11 @@ class User(Base):
 
     ## User.reset_tokens relationship
     reset_tokens: Mapped[list[PasswordResetToken]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+
+    ai_generation_sessions: Mapped[list[AIGenerationSession]] = relationship(
         back_populates="user",
         cascade="all, delete-orphan",
     )
@@ -78,3 +84,28 @@ class PasswordResetToken(Base):
     )
 
     user: Mapped[User] = relationship(back_populates="reset_tokens")
+
+
+class AIGenerationSession(Base):
+    __tablename__ = "ai_generation_sessions"
+
+    thread_id: Mapped[UUID] = mapped_column(
+        Uuid,
+        primary_key=True,
+        default=uuid4,
+    )
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id"),
+        nullable=False,
+        index=True,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+    )
+
+    user: Mapped[User] = relationship(
+        back_populates="ai_generation_sessions",
+    )
